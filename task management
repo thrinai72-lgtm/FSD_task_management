@@ -1,0 +1,72 @@
+from flask import Flask, request, redirect
+import sqlite3
+
+app = Flask(__name__)
+DB = "tasks.db"
+
+def init_db():
+    with sqlite3.connect(DB) as con:
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            priority TEXT,
+            done INTEGER
+        )
+        """)
+
+@app.route("/", methods=["GET", "POST"])
+def index():
+    with sqlite3.connect(DB) as con:
+        if request.method == "POST":
+            con.execute(
+                "INSERT INTO tasks (title, priority, done) VALUES (?, ?, 0)",
+                (request.form["title"], request.form["priority"])
+            )
+
+        tasks = con.execute("SELECT * FROM tasks").fetchall()
+
+    html = """
+    <style>
+      body { font-family: Arial; background:#111; color:#eee; padding:20px }
+      .done { text-decoration: line-through; color:#888 }
+      button { margin-left:10px }
+    </style>
+
+    <h2>Task Manager</h2>
+    <form method="post">
+      <input name="title" placeholder="Task" required>
+      <select name="priority">
+        <option>High</option><option>Medium</option><option>Low</option>
+      </select>
+      <button>Add</button>
+    </form>
+    <ul>
+    """
+
+    for t in tasks:
+        html += f"""
+        <li class="{'done' if t[3] else ''}">
+          {t[1]} ({t[2]})
+          <a href="/toggle/{t[0]}">✔</a>
+          <a href="/delete/{t[0]}">✖</a>
+        </li>
+        """
+
+    html += "</ul>"
+    return html
+
+@app.route("/toggle/<int:id>")
+def toggle(id):
+    with sqlite3.connect(DB) as con:
+        con.execute("UPDATE tasks SET done = 1-done WHERE id=?", (id,))
+    return redirect("/")
+
+@app.route("/delete/<int:id>")
+def delete(id):
+    with sqlite3.connect(DB) as con:
+        con.execute("DELETE FROM tasks WHERE id=?", (id,))
+    return redirect("/")
+
+init_db()
+app.run(debug=True)
